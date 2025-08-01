@@ -1,103 +1,245 @@
-import Image from "next/image";
+// src/app/page.tsx (Auto geolocation with fallback to default city)
+"use client";
 
-export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+import { useEffect, useState } from "react";
+import axios from "axios";
+import dynamic from "next/dynamic";
+import Lottie from "lottie-react";
+import RainAnimation from "../animations/rain.json";
+import CloudAnimation from "../animations/cloud.json";
+import ClearAnimation from "../animations/sun.json";
+import StormAnimation from "../animations/storm.json";
+import SnowAnimation from "../animations/snow.json";
+import MistAnimation from "../animations/mist.json";
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
-  );
+interface WeatherData {
+  main: {
+    temp: number;
+    humidity: number;
+  };
+  weather: {
+    description: string;
+    icon: string;
+  }[];
+  wind: {
+    speed: number;
+  };
+  name: string;
+  sys: {
+    country: string;
+  };
 }
+
+interface ForecastItem {
+  dt: number;
+  main: {
+    temp: number;
+  };
+  weather: {
+    description: string;
+    icon: string;
+  }[];
+  dt_txt: string;
+}
+
+interface ForecastData {
+  list: ForecastItem[];
+}
+
+const DEFAULT_CITY = "New York";
+
+const HomePage = () => {
+  const [city, setCity] = useState("");
+  const [weather, setWeather] = useState<WeatherData | null>(null);
+  const [forecast, setForecast] = useState<ForecastData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [unit, setUnit] = useState<"metric" | "imperial">("metric");
+  const [usedGeo, setUsedGeo] = useState(false);
+
+  const fetchWeather = async (cityName: string) => {
+    if (!cityName) return;
+    try {
+      setLoading(true);
+      setError("");
+
+      const weatherRes = await axios.get(
+        `https://api.openweathermap.org/data/2.5/weather?q=${cityName}&units=${unit}&appid=${process.env.NEXT_PUBLIC_API_KEY}`
+      );
+      setWeather(weatherRes.data);
+
+      const forecastRes = await axios.get(
+        `https://api.openweathermap.org/data/2.5/forecast?q=${cityName}&units=${unit}&appid=${process.env.NEXT_PUBLIC_API_KEY}`
+      );
+      setForecast(forecastRes.data);
+
+      setCity(cityName);
+    } catch (err) {
+      setError("City not found");
+      setWeather(null);
+      setForecast(null);
+    } finally {
+      setUsedGeo(false);
+      setLoading(false);
+    }
+  };
+
+  const getLocationWeather = () => {
+    if (navigator.geolocation) {
+      setUsedGeo(true);
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          try {
+            setLoading(true);
+            setError("");
+            const { latitude, longitude } = position.coords;
+
+            const weatherRes = await axios.get(
+              `https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&units=${unit}&appid=${process.env.NEXT_PUBLIC_API_KEY}`
+            );
+            setWeather(weatherRes.data);
+
+            const forecastRes = await axios.get(
+              `https://api.openweathermap.org/data/2.5/forecast?lat=${latitude}&lon=${longitude}&units=${unit}&appid=${process.env.NEXT_PUBLIC_API_KEY}`
+            );
+            setForecast(forecastRes.data);
+
+            setCity(weatherRes.data.name);
+          } catch (err) {
+            fetchWeather(DEFAULT_CITY);
+          } finally {
+            setLoading(false);
+          }
+        },
+        () => {
+          fetchWeather(DEFAULT_CITY);
+        }
+      );
+    } else {
+      fetchWeather(DEFAULT_CITY);
+    }
+  };
+
+  useEffect(() => {
+    getLocationWeather();
+  }, [unit]);
+
+  const formatDate = (str: string) => {
+    const date = new Date(str);
+    return date.toLocaleDateString("en-US", { weekday: "short" });
+  };
+
+  const getBackgroundClass = () => {
+    if (!weather) return "from-gray-900 to-black";
+    const condition = weather.weather[0].description;
+    if (condition.includes("snow")) return "from-blue-100 to-blue-400";
+    if (condition.includes("mist")) return "from-gray-500 to-gray-700";
+    if (condition.includes("rain")) return "from-blue-900 to-gray-800";
+    if (condition.includes("cloud")) return "from-gray-700 to-gray-900";
+    if (condition.includes("clear")) return "from-yellow-500 to-orange-600";
+    if (condition.includes("storm")) return "from-purple-900 to-gray-800";
+    return "from-gray-900 to-black";
+  };
+
+  const getAnimation = () => {
+    if (!weather) return null;
+    const condition = weather.weather[0].description;
+    if (condition.includes("snow")) return SnowAnimation;
+    if (condition.includes("mist")) return MistAnimation;
+    if (condition.includes("rain")) return RainAnimation;
+    if (condition.includes("cloud")) return CloudAnimation;
+    if (condition.includes("clear")) return ClearAnimation;
+    if (condition.includes("storm")) return StormAnimation;
+    return null;
+  };
+
+  return (
+    <main
+      className={`relative overflow-hidden min-h-screen bg-gradient-to-br ${getBackgroundClass()} text-white p-4 flex flex-col items-center justify-start`}
+    >
+      <div className="absolute inset-0 opacity-20 pointer-events-none z-0">
+        {getAnimation() && (
+          <Lottie animationData={getAnimation()} loop={true} />
+        )}
+      </div>
+      <div className="relative z-10 w-full max-w-2xl text-center">
+        <div className="flex flex-col sm:flex-row items-center gap-2 mb-6">
+          <input
+            type="text"
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="Enter city"
+            className="w-full p-3 rounded-lg text-black"
+          />
+          <button
+            onClick={() => fetchWeather(city)}
+            className="bg-yellow-500 hover:bg-yellow-600 text-black font-semibold w-[19vh] h-[6vh] py-2 px-4 rounded"
+          >
+            Get Weather
+          </button>
+          <button
+            onClick={() => setUnit(unit === "metric" ? "imperial" : "metric")}
+            className="bg-white text-black px-3 py-2 rounded w-[10vh] h-[6vh] hover:bg-gray-200"
+          >
+            {unit === "metric" ? "°F" : "°C"}
+          </button>
+        </div>
+
+        {loading && <p className="text-gray-400">Loading...</p>}
+        {error && <p className="text-red-500">{error}</p>}
+
+        {weather && (
+          <div className="bg-black/30 p-6 rounded-2xl shadow-xl mb-6 transition-all duration-500">
+            <h2 className="text-3xl font-bold mb-2">
+              {weather.name}, {weather.sys.country}
+            </h2>
+            <div className="text-6xl font-bold">
+              {Math.round(weather.main.temp)}°{unit === "metric" ? "C" : "F"}
+            </div>
+            <p className="capitalize text-xl mt-2">
+              {weather.weather[0].description}
+            </p>
+            <div className="mt-4 text-sm">
+              <p>💧 Humidity: {weather.main.humidity}%</p>
+              <p>
+                🌬️ Wind: {weather.wind.speed}{" "}
+                {unit === "metric" ? "km/h" : "mph"}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {forecast && (
+          <div className="bg-black/30 p-4 rounded-xl shadow-lg">
+            <h3 className="text-xl font-semibold mb-4">5-Day Forecast</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+              {forecast.list
+                .filter((_, i) => i % 8 === 0)
+                .map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="text-center bg-white/10 backdrop-blur-md rounded-xl p-3 transition-transform duration-300 hover:scale-105 hover:bg-white/20"
+                  >
+                    <p className="text-sm">{formatDate(item.dt_txt)}</p>
+                    <img
+                      src={`https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png`}
+                      alt={item.weather[0].description}
+                      className="mx-auto w-12 h-12"
+                    />
+                    <p className="text-lg font-semibold">
+                      {Math.round(item.main.temp)}°
+                    </p>
+                    <p className="text-xs capitalize">
+                      {item.weather[0].description}
+                    </p>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+};
+
+export default HomePage;
